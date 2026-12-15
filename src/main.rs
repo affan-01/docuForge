@@ -1,3 +1,6 @@
 fn main() {
-    println!("Hello, world!");
+    println!(
+        "docuforge {} (no commands implemented yet; see SPEC.md)",
+        docuforge::VERSION
+    );
 }

@@ -1,6 +1,10 @@
 [package]
-name = "spotify_rust_clone"
-version = "0.1.0"
+name = "docuforge"
+version = "0.0.0"
 edition = "2024"
+description = "Local-first, resource-aware document OCR and conversion workstation"
+publish = false
+# license: to be agreed after review (see docs/decisions/0002-initial-scope.md)
 
 [dependencies]
+# Add crates one at a time, as each milestone needs them (see SPEC.md).

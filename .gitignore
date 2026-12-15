@@ -4,3 +4,11 @@
 .DS_Store
 .idea/
 .vscode/
+
+# Never commit model binaries, private documents or generated output.
+/models/**/*.onnx
+/models/**/*.rten
+/models/**/*.bin
+/out/
+/fixtures/private/
+*.searchable.pdf
