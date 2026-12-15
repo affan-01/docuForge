@@ -7,4 +7,5 @@ publish = false
 # license: to be agreed after review (see docs/decisions/0002-initial-scope.md)
 
 [dependencies]
+blake3 = "1.8.9"
 # Add crates one at a time, as each milestone needs them (see SPEC.md).

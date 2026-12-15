@@ -4,7 +4,8 @@ A Rust-native, local-first document processing workstation: high-volume OCR and
 document conversion with resource-aware scheduling, dependable recovery, accuracy
 and privacy. A long-term open alternative to ABBYY FineReader.
 
-> **Status:** planning / learning phase. No OCR or conversion features exist yet.
+> **Status:** planning / learning phase. Only `inspect` exists so far; no OCR or
+> conversion features yet.
 > DocuForge is a provisional name.
 
 ## First public milestone (v0.1)
@@ -24,6 +25,16 @@ cargo test
 ```
 
 No Docker, cloud account, model service or GPU SDK is needed.
+
+### Inspect a folder
+
+```sh
+cargo run --release -- inspect ./documents
+```
+
+Reports counts and sizes per format (PDF, PNG, JPEG, TIFF), unrecognized files,
+duplicate groups (BLAKE3) and unreadable files. It only reads; inputs are never
+modified. Details: [docs/decisions/0003-inspector-behavior.md](docs/decisions/0003-inspector-behavior.md).
 
 ## Working on the project
 
