@@ -6,6 +6,7 @@
 
 pub mod format;
 pub mod inspect;
+pub mod preprocess;
 
 /// Crate version, exposed so the CLI and tests share one source of truth.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
