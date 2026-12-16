@@ -55,8 +55,9 @@ fn render(root: &Path, report: &Report) -> String {
         let name = format!("{format:?}").to_uppercase();
         let _ = writeln!(
             out,
-            "  {name:<5} {} file(s), {} bytes",
-            stats.files, stats.bytes
+            "  {name:<5} {} file(s), {}",
+            stats.files,
+            format_bytes(stats.bytes)
         );
     }
     let _ = writeln!(out, "  unrecognized: {} file(s)", report.unrecognized);
@@ -75,4 +76,66 @@ fn render(root: &Path, report: &Report) -> String {
     }
 
     out
+}
+
+/// Convert a byte count into a human-readable binary size.
+fn format_bytes(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = KIB * 1024;
+    const GIB: u64 = MIB * 1024;
+    const TIB: u64 = GIB * 1024;
+
+    let value = bytes as f64;
+
+    if bytes < KIB {
+        format!("{bytes} B")
+    } else if bytes < MIB {
+        format!("{:.2} KiB", value / KIB as f64)
+    } else if bytes < GIB {
+        format!("{:.2} MiB", value / MIB as f64)
+    } else if bytes < TIB {
+        format!("{:.2} GiB", value / GIB as f64)
+    } else {
+        format!("{:.2} TiB", value / TIB as f64)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::format_bytes;
+
+    #[test]
+    fn formats_zero_bytes() {
+        assert_eq!(format_bytes(0), "0 B");
+    }
+
+    #[test]
+    fn formats_small_byte_counts() {
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(1023), "1023 B");
+    }
+
+    #[test]
+    fn formats_kibibytes() {
+        assert_eq!(format_bytes(1024), "1.00 KiB");
+        assert_eq!(format_bytes(1536), "1.50 KiB");
+    }
+
+    #[test]
+    fn formats_mebibytes() {
+        assert_eq!(format_bytes(1_048_576), "1.00 MiB");
+        assert_eq!(format_bytes(1_572_864), "1.50 MiB");
+    }
+
+    #[test]
+    fn formats_gibibytes() {
+        assert_eq!(format_bytes(1_073_741_824), "1.00 GiB");
+        assert_eq!(format_bytes(2_147_483_648), "2.00 GiB");
+    }
+
+    #[test]
+    fn formats_realistic_file_sizes() {
+        assert_eq!(format_bytes(49_982_798), "47.67 MiB");
+        assert_eq!(format_bytes(1_414_310), "1.35 MiB");
+        assert_eq!(format_bytes(996_258), "972.91 KiB");
+    }
 }
