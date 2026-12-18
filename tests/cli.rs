@@ -72,3 +72,29 @@ fn version_flag_prints_version() {
 fn docuforge_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
+#[test]
+fn inspect_displays_statistics() {
+    let dir = temp_dir("statistics");
+
+    fs::write(dir.join("document.pdf"), b"%PDF-1.7\nexample content").unwrap();
+
+    fs::write(dir.join("notes.txt"), b"ordinary text").unwrap();
+
+    let out = docuforge(&["inspect", dir.to_str().unwrap()]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    assert!(stdout.contains("Inspection summary:"), "{stdout}");
+    assert!(stdout.contains("Successfully scanned: 2"), "{stdout}");
+    assert!(stdout.contains("Recognized files: 1"), "{stdout}");
+    assert!(stdout.contains("Recognized size: 24 B"), "{stdout}");
+    assert!(stdout.contains("Inspection duration:"), "{stdout}");
+    assert!(stdout.contains("Throughput:"), "{stdout}");
+
+    let _ = fs::remove_dir_all(&dir);
+}

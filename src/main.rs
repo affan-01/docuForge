@@ -1,11 +1,11 @@
 //! DocuForge command-line interface. Thin wrapper: all real work lives in the
 //! library crate so a future GUI can reuse it.
 
+use docuforge::inspect::{Report, inspect_dir};
 use std::fmt::Write;
 use std::path::Path;
 use std::process::ExitCode;
-
-use docuforge::inspect::{Report, inspect_dir};
+use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage: docuforge inspect <directory>\n       docuforge --version";
 
@@ -27,9 +27,16 @@ fn main() -> ExitCode {
 }
 
 fn run_inspect(root: &Path) -> ExitCode {
+    let start = Instant::now();
     match inspect_dir(root) {
         Ok(report) => {
+            let elapsed = start.elapsed();
             print!("{}", render(root, &report));
+            println!("Inspection duration: {:.2} s", elapsed.as_secs_f64());
+            println!(
+                "Throughput: {:.2} files/s",
+                files_per_second(report.scanned_files(), elapsed)
+            );
             // Unreadable files are reported but don't make the run fail.
             ExitCode::SUCCESS
         }
@@ -37,6 +44,15 @@ fn run_inspect(root: &Path) -> ExitCode {
             eprintln!("error: cannot inspect {}: {error}", root.display());
             ExitCode::FAILURE
         }
+    }
+}
+fn files_per_second(files: u64, elapsed: Duration) -> f64 {
+    let seconds = elapsed.as_secs_f64();
+
+    if seconds > 0.0 {
+        files as f64 / seconds
+    } else {
+        0.0
     }
 }
 
@@ -74,7 +90,14 @@ fn render(root: &Path, report: &Report) -> String {
     for item in &report.unreadable {
         let _ = writeln!(out, "  {}: {}", item.path.display(), item.error);
     }
-
+    let _ = writeln!(out, "\nInspection summary:");
+    let _ = writeln!(out, "  Successfully scanned: {}", report.scanned_files());
+    let _ = writeln!(out, "  Recognized files: {}", report.recognized_files());
+    let _ = writeln!(
+        out,
+        "  Recognized size: {}",
+        format_bytes(report.recognized_bytes())
+    );
     out
 }
 
@@ -137,5 +160,14 @@ mod tests {
         assert_eq!(format_bytes(49_982_798), "47.67 MiB");
         assert_eq!(format_bytes(1_414_310), "1.35 MiB");
         assert_eq!(format_bytes(996_258), "972.91 KiB");
+    }
+    #[test]
+    fn calculates_throughput_and_handles_zero_duration() {
+        use super::files_per_second;
+        use std::time::Duration;
+
+        assert_eq!(files_per_second(10, Duration::from_secs(2)), 5.0);
+
+        assert_eq!(files_per_second(10, Duration::ZERO), 0.0);
     }
 }

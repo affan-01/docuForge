@@ -43,6 +43,24 @@ pub struct Report {
     pub unreadable: Vec<Unreadable>,
 }
 
+impl Report {
+    /// Number of successfully inspected files
+    /// whose formats were recognized.
+    pub fn recognized_files(&self) -> u64 {
+        self.by_format.values().map(|stats| stats.files).sum()
+    }
+
+    /// Total number of successfully inspected files.
+    pub fn scanned_files(&self) -> u64 {
+        self.recognized_files() + self.unrecognized
+    }
+
+    /// Combined size of recognized documents.
+    pub fn recognized_bytes(&self) -> u64 {
+        self.by_format.values().map(|stats| stats.bytes).sum()
+    }
+}
+
 /// Walk `root` recursively and build a [`Report`].
 ///
 /// Errors: returns `Err` only if `root` itself is missing or not a directory.
@@ -456,5 +474,40 @@ mod tests {
 
         assert_eq!(report.by_format[&Format::Png].files, 1);
         assert!(report.duplicates.is_empty());
+    }
+    #[test]
+    fn empty_report_has_zero_totals() {
+        let report = super::Report::default();
+
+        assert_eq!(report.recognized_files(), 0);
+        assert_eq!(report.scanned_files(), 0);
+        assert_eq!(report.recognized_bytes(), 0);
+    }
+
+    #[test]
+    fn report_aggregates_file_statistics() {
+        let mut report = super::Report::default();
+
+        report.by_format.insert(
+            crate::format::Format::Pdf,
+            super::FormatStats {
+                files: 2,
+                bytes: 2048,
+            },
+        );
+
+        report.by_format.insert(
+            crate::format::Format::Png,
+            super::FormatStats {
+                files: 3,
+                bytes: 4096,
+            },
+        );
+
+        report.unrecognized = 4;
+
+        assert_eq!(report.recognized_files(), 5);
+        assert_eq!(report.scanned_files(), 9);
+        assert_eq!(report.recognized_bytes(), 6144);
     }
 }
