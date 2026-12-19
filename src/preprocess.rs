@@ -101,8 +101,8 @@ pub fn resize_to_max_side(img: &GrayImage, max_side: u32) -> Result<GrayImage, P
     }
 
     let scale = |side: u32| -> u32 {
-        let scaled = (u64::from(side) * u64::from(max_side) + u64::from(longest) / 2)
-            / u64::from(longest);
+        let scaled =
+            (u64::from(side) * u64::from(max_side) + u64::from(longest) / 2) / u64::from(longest);
         // `scaled` <= max_side, which is a u32, so this cannot truncate.
         (scaled as u32).max(1)
     };
@@ -126,8 +126,10 @@ mod tests {
 
     /// A fresh, empty temp directory per test (same approach as tests/cli.rs).
     fn temp_dir(name: &str) -> PathBuf {
-        let path =
-            std::env::temp_dir().join(format!("docuforge-preprocess-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "docuforge-preprocess-{name}-{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).expect("create temp dir");
         path
