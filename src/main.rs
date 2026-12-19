@@ -1,13 +1,14 @@
 //! DocuForge command-line interface. Thin wrapper: all real work lives in the
 //! library crate so a future GUI can reuse it.
 
-use docuforge::inspect::{Report, inspect_dir};
+use docuforge::inspect::{Report, inspect_dir, inspect_dir_parallel};
 use std::fmt::Write;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-const USAGE: &str = "usage: docuforge inspect <directory>\n       docuforge --version";
+const USAGE: &str =
+    "usage: docuforge inspect <directory> [--workers <1..64>]\n       docuforge --version";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -17,31 +18,56 @@ fn main() -> ExitCode {
             println!("docuforge {}", docuforge::VERSION);
             ExitCode::SUCCESS
         }
-        [cmd, dir] if cmd == "inspect" => run_inspect(Path::new(dir)),
+
+        [cmd, dir] if cmd == "inspect" => run_inspect(Path::new(dir), None),
+
+        [cmd, dir, flag, count] if cmd == "inspect" && flag == "--workers" => {
+            match count.parse::<usize>() {
+                Ok(n) if (1..=64).contains(&n) => run_inspect(Path::new(dir), Some(n)),
+                _ => {
+                    eprintln!("error: worker count must be between 1 and 64");
+                    ExitCode::from(2)
+                }
+            }
+        }
+
         _ => {
             eprintln!("{USAGE}");
-            // 2 is the conventional exit code for command-line usage errors.
             ExitCode::from(2)
         }
     }
 }
 
-fn run_inspect(root: &Path) -> ExitCode {
+fn run_inspect(root: &Path, workers: Option<usize>) -> ExitCode {
+    // Start measuring inspection time
     let start = Instant::now();
-    match inspect_dir(root) {
+
+    // Choose sequential or parallel inspection
+    let result = match workers {
+        Some(count) => inspect_dir_parallel(root, count),
+        None => inspect_dir(root),
+    };
+
+    // Process the inspection result
+    match result {
         Ok(report) => {
             let elapsed = start.elapsed();
+
             print!("{}", render(root, &report));
+
             println!("Inspection duration: {:.2} s", elapsed.as_secs_f64());
+
             println!(
                 "Throughput: {:.2} files/s",
                 files_per_second(report.scanned_files(), elapsed)
             );
-            // Unreadable files are reported but don't make the run fail.
+
             ExitCode::SUCCESS
         }
+
         Err(error) => {
             eprintln!("error: cannot inspect {}: {error}", root.display());
+
             ExitCode::FAILURE
         }
     }

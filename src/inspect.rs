@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 
 use crate::format::{Format, HEADER_LEN, detect};
 
@@ -116,20 +118,8 @@ pub fn inspect_dir(root: &Path) -> io::Result<Report> {
             if file_type.is_dir() {
                 pending.push(path);
             } else if file_type.is_file() {
-                match scan_file(&path) {
-                    Ok((format, bytes, hash)) => {
-                        match format {
-                            Some(format) => {
-                                let stats = report.by_format.entry(format).or_default();
-                                stats.files += 1;
-                                stats.bytes += bytes;
-                            }
-                            None => report.unrecognized += 1,
-                        }
-                        by_hash.entry(hash).or_default().push(path);
-                    }
-                    Err(error) => report.unreadable.push(Unreadable { path, error }),
-                }
+                let result = scan_file(&path);
+                record_scan(&mut report, &mut by_hash, path, result);
             }
             // Symlinks and other special files are ignored.
         }
@@ -148,9 +138,108 @@ pub fn inspect_dir(root: &Path) -> io::Result<Report> {
 
     Ok(report)
 }
+/// Inspect a directory using a configurable number of workers.
+pub fn inspect_dir_parallel(root: &Path, workers: usize) -> io::Result<Report> {
+    if workers == 0 || workers > 64 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "worker count must be between 1 and 64",
+        ));
+    }
 
+    if !fs::metadata(root)?.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not a directory", root.display()),
+        ));
+    }
+
+    // Bound both queues to control pending work.
+    let capacity = workers * 2;
+
+    let (task_tx, task_rx) = mpsc::sync_channel::<PathBuf>(capacity);
+
+    let (result_tx, result_rx) = mpsc::sync_channel::<FileResult>(capacity);
+
+    let shared_rx = Arc::new(Mutex::new(task_rx));
+
+    // Start a fixed number of workers.
+    let mut handles = Vec::with_capacity(workers);
+
+    for _ in 0..workers {
+        let tasks = Arc::clone(&shared_rx);
+        let results = result_tx.clone();
+
+        let handle = thread::spawn(move || {
+            worker_loop(tasks, results);
+        });
+
+        handles.push(handle);
+    }
+
+    // The receiver should be owned only by workers.
+    drop(shared_rx);
+
+    // Run traversal independently of result collection.
+    let producer_root = root.to_path_buf();
+    let producer_results = result_tx.clone();
+
+    let producer = thread::spawn(move || {
+        walk_and_queue(producer_root, task_tx, producer_results);
+    });
+
+    // Drop the original sender so the collector can
+    // detect when all producers and workers have exited.
+    drop(result_tx);
+
+    let mut report = Report::default();
+    let mut by_hash = HashMap::new();
+
+    // Collect continuously while workers are running.
+    for FileResult { path, result } in result_rx {
+        record_scan(&mut report, &mut by_hash, path, result);
+    }
+
+    // Make sure no background threads remain.
+    let mut panicked = producer.join().is_err();
+
+    for handle in handles {
+        if handle.join().is_err() {
+            panicked = true;
+        }
+    }
+
+    if panicked {
+        return Err(io::Error::other("parallel inspection thread panicked"));
+    }
+
+    // Build duplicate groups in deterministic order.
+    report.duplicates = by_hash
+        .into_iter()
+        .filter(|(_, paths): &(_, Vec<PathBuf>)| paths.len() >= 2)
+        .map(|(hash, mut paths)| {
+            paths.sort();
+            DuplicateGroup { hash, paths }
+        })
+        .collect();
+
+    report.duplicates.sort_by(|a, b| a.paths.cmp(&b.paths));
+    report.unreadable.sort_by(|a, b| a.path.cmp(&b.path));
+
+    Ok(report)
+}
+#[derive(Debug)]
+struct ScannedFile {
+    format: Option<Format>,
+    bytes: u64,
+    hash: String,
+}
+struct FileResult {
+    path: PathBuf,
+    result: io::Result<ScannedFile>,
+}
 /// Read one file once: detect its format and compute its size and BLAKE3 hash.
-fn scan_file(path: &Path) -> io::Result<(Option<Format>, u64, String)> {
+fn scan_file(path: &Path) -> io::Result<ScannedFile> {
     let mut file = fs::File::open(path)?;
 
     // A single `read` may return fewer bytes than asked, so use `take` +
@@ -176,16 +265,131 @@ fn scan_file(path: &Path) -> io::Result<(Option<Format>, u64, String)> {
         total += n as u64;
     }
 
-    Ok((
-        detect(&header),
-        total,
-        hasher.finalize().to_hex().to_string(),
-    ))
+    Ok(ScannedFile {
+        format: detect(&header),
+        bytes: total,
+        hash: hasher.finalize().to_hex().to_string(),
+    })
+}
+fn record_scan(
+    report: &mut Report,
+    by_hash: &mut HashMap<String, Vec<PathBuf>>,
+    path: PathBuf,
+    result: io::Result<ScannedFile>,
+) {
+    match result {
+        Ok(ScannedFile {
+            format,
+            bytes,
+            hash,
+        }) => {
+            match format {
+                Some(format) => {
+                    let stats = report.by_format.entry(format).or_default();
+                    stats.files += 1;
+                    stats.bytes += bytes;
+                }
+                None => report.unrecognized += 1,
+            }
+
+            by_hash.entry(hash).or_default().push(path);
+        }
+        Err(error) => {
+            report.unreadable.push(Unreadable { path, error });
+        }
+    }
+}
+
+fn worker_loop(tasks: Arc<Mutex<mpsc::Receiver<PathBuf>>>, results: mpsc::SyncSender<FileResult>) {
+    loop {
+        let path = {
+            let receiver = tasks.lock().unwrap();
+            receiver.recv()
+        };
+
+        let Ok(path) = path else {
+            break;
+        };
+
+        let result = scan_file(&path);
+
+        if results.send(FileResult { path, result }).is_err() {
+            break;
+        }
+    }
+}
+
+fn walk_and_queue(
+    root: PathBuf,
+    tasks: mpsc::SyncSender<PathBuf>,
+    results: mpsc::SyncSender<FileResult>,
+) {
+    let mut pending = vec![root];
+
+    while let Some(dir) = pending.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                if results
+                    .send(FileResult {
+                        path: dir,
+                        result: Err(error),
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+                continue;
+            }
+        };
+
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    if results
+                        .send(FileResult {
+                            path: dir.clone(),
+                            result: Err(error),
+                        })
+                        .is_err()
+                    {
+                        return;
+                    }
+                    continue;
+                }
+            };
+
+            let path = entry.path();
+
+            let file_type = match entry.file_type() {
+                Ok(file_type) => file_type,
+                Err(error) => {
+                    if results
+                        .send(FileResult {
+                            path,
+                            result: Err(error),
+                        })
+                        .is_err()
+                    {
+                        return;
+                    }
+                    continue;
+                }
+            };
+
+            if file_type.is_dir() {
+                pending.push(path);
+            } else if file_type.is_file() && tasks.send(path).is_err() {
+                return;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Format, inspect_dir};
+    use super::{Format, inspect_dir, inspect_dir_parallel};
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -415,6 +619,29 @@ mod tests {
         assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 2);
     }
 
+    #[test]
+    fn parallel_handles_many_files() {
+        let tmp = TempDir::new("parallel-many-files");
+
+        for i in 0..100 {
+            let name = format!("docs/file_{i}.pdf");
+            let content = format!("%PDF-1.7\nDocument {i}");
+
+            tmp.write(&name, content.as_bytes());
+        }
+
+        let sequential = inspect_dir(tmp.path()).unwrap();
+
+        for workers in [1, 2, 4, 8] {
+            let parallel = inspect_dir_parallel(tmp.path(), workers).unwrap();
+
+            assert_eq!(parallel.by_format, sequential.by_format);
+            assert_eq!(parallel.unrecognized, sequential.unrecognized);
+            assert_eq!(parallel.duplicates, sequential.duplicates);
+            assert!(parallel.unreadable.is_empty());
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn unreadable_file_is_reported_not_fatal() {
@@ -436,6 +663,20 @@ mod tests {
         assert_eq!(report.unreadable[0].path, locked);
         assert_eq!(report.by_format[&Format::Png].files, 1);
         assert!(!report.by_format.contains_key(&Format::Pdf));
+
+        let parallel =
+            inspect_dir_parallel(tmp.path(), 4).expect("parallel inspection should succeed");
+
+        assert_eq!(parallel.unreadable.len(), 1);
+        assert_eq!(parallel.unreadable[0].path, locked);
+
+        assert_eq!(
+            parallel.unreadable[0].error.kind(),
+            report.unreadable[0].error.kind()
+        );
+
+        assert_eq!(parallel.by_format, report.by_format);
+        assert_eq!(parallel.unrecognized, report.unrecognized);
     }
 
     #[cfg(unix)]
@@ -456,6 +697,82 @@ mod tests {
         assert_eq!(report.unreadable.len(), 1);
         assert_eq!(report.unreadable[0].path, locked);
         assert_eq!(report.by_format[&Format::Png].files, 1);
+
+        // Run parallel inspection on the same directory.
+        let parallel =
+            inspect_dir_parallel(tmp.path(), 4).expect("parallel inspection should succeed");
+
+        // Exactly one file should be unreadable.
+        assert_eq!(parallel.unreadable.len(), 1);
+
+        // Both engines must identify the same problematic file.
+        assert_eq!(parallel.unreadable[0].path, locked);
+        assert_eq!(parallel.unreadable[0].path, report.unreadable[0].path);
+
+        // Both engines must report the same kind of error.
+        assert_eq!(
+            parallel.unreadable[0].error.kind(),
+            report.unreadable[0].error.kind()
+        );
+
+        // Successfully processed files must match.
+        assert_eq!(parallel.by_format, report.by_format);
+        assert_eq!(parallel.unrecognized, report.unrecognized);
+    }
+
+    #[test]
+    fn parallel_matches_sequential_inspection() {
+        let tmp = TempDir::new("parallel-equivalence");
+
+        tmp.write("docs/one.pdf", PDF_BYTES);
+        tmp.write("docs/copy.pdf", PDF_BYTES);
+        tmp.write("images/photo.png", PNG_BYTES);
+        tmp.write("notes.txt", b"unrecognized content");
+
+        let sequential = inspect_dir(tmp.path()).unwrap();
+
+        for workers in [1, 2, 4, 8] {
+            let parallel = inspect_dir_parallel(tmp.path(), workers).unwrap();
+
+            assert_eq!(parallel.by_format, sequential.by_format);
+            assert_eq!(parallel.unrecognized, sequential.unrecognized);
+            assert_eq!(parallel.duplicates, sequential.duplicates);
+            assert_eq!(parallel.unreadable.len(), sequential.unreadable.len());
+        }
+    }
+
+    #[test]
+    fn parallel_rejects_invalid_worker_counts() {
+        let tmp = TempDir::new("parallel-invalid-workers");
+
+        for workers in [0, 65] {
+            let error = inspect_dir_parallel(tmp.path(), workers).unwrap_err();
+
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        }
+    }
+    #[test]
+    fn parallel_handles_empty_directory() {
+        let tmp = TempDir::new("parallel-empty");
+
+        for workers in [1, 2, 4, 8] {
+            let report = inspect_dir_parallel(tmp.path(), workers).unwrap();
+
+            assert!(report.by_format.is_empty());
+            assert_eq!(report.unrecognized, 0);
+            assert!(report.duplicates.is_empty());
+            assert!(report.unreadable.is_empty());
+        }
+    }
+
+    #[test]
+    fn parallel_missing_root_is_error() {
+        let tmp = TempDir::new("parallel-missing");
+        let missing = tmp.path().join("does-not-exist");
+
+        let error = inspect_dir_parallel(&missing, 4).unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 
     #[cfg(unix)]
@@ -474,6 +791,24 @@ mod tests {
 
         assert_eq!(report.by_format[&Format::Png].files, 1);
         assert!(report.duplicates.is_empty());
+
+        // Inspect the same directory using four worker threads.
+        let parallel = inspect_dir_parallel(tmp.path(), 4).expect("parallel inspect");
+
+        // The format counts must match.
+        assert_eq!(parallel.by_format, report.by_format);
+
+        // The number of unrecognized files must match.
+        assert_eq!(parallel.unrecognized, report.unrecognized);
+
+        // Duplicate groups must be identical.
+        assert_eq!(parallel.duplicates, report.duplicates);
+
+        // Neither implementation should report unreadable files.
+        assert!(parallel.unreadable.is_empty());
+
+        // Verify that the PNG symlink was not counted.
+        assert_eq!(parallel.by_format[&Format::Png].files, 1);
     }
     #[test]
     fn empty_report_has_zero_totals() {
@@ -487,7 +822,6 @@ mod tests {
     #[test]
     fn report_aggregates_file_statistics() {
         let mut report = super::Report::default();
-
         report.by_format.insert(
             crate::format::Format::Pdf,
             super::FormatStats {
