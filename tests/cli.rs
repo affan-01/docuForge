@@ -98,3 +98,32 @@ fn inspect_displays_statistics() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+#[test]
+fn inspect_with_parallel_workers_succeeds() {
+    let dir = temp_dir("parallel-cli");
+
+    fs::write(dir.join("one.pdf"), b"%PDF-1.7\nexample").unwrap();
+    fs::write(dir.join("two.pdf"), b"%PDF-1.7\nexample").unwrap();
+
+    let out = docuforge(&["inspect", dir.to_str().unwrap(), "--workers", "4"]);
+
+    assert!(out.status.success());
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+
+    assert!(stdout.contains("Successfully scanned: 2"));
+    assert!(stdout.contains("Recognized files: 2"));
+    assert!(stdout.contains("Duplicate groups: 1"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn inspect_rejects_zero_workers() {
+    let out = docuforge(&["inspect", ".", "--workers", "0"]);
+
+    assert_eq!(out.status.code(), Some(2));
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("worker count must be between 1 and 64"));
+}
