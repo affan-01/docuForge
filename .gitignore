@@ -9,6 +9,7 @@
 /models/**/*.onnx
 /models/**/*.rten
 /models/**/*.bin
+/models/**/*.part
 /out/
 /fixtures/private/
 *.searchable.pdf

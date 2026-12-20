@@ -1,0 +1,19 @@
+# Text recognition model for the ocrs engine (ADR 0004).
+# Reads the text inside the lines found by the detection model.
+name = "ocrs-text-recognition"
+role = "recognition"
+version = "s52qdbqt"   # training run id from the file name; upstream has no semver
+revision = "df0edd170279ab971b53e094c627255a87e1a503"   # Hugging Face commit, so the URL cannot drift
+source_url = "https://huggingface.co/robertknight/ocrs/resolve/df0edd170279ab971b53e094c627255a87e1a503/text-rec-checkpoint-s52qdbqt.rten"
+file_name = "text-rec-checkpoint-s52qdbqt.rten"
+size_bytes = 9716444
+sha256 = "606d9a0414c6b73c99df75b707c11c70d1c8b12e1d4f900922e185fc37bfca65"
+format = "rten"
+# The Hugging Face model card does not list languages. "en" is inferred from the
+# default alphabet in ocrs 0.14 (ASCII letters, digits and punctuation). Treat
+# it as unconfirmed until the M2 baseline run shows otherwise.
+languages = ["en"]
+license = "CC-BY-SA-4.0"
+license_url = "https://github.com/robertknight/ocrs-models/blob/main/LICENSE.md"
+attribution = "Ocrs models (https://github.com/robertknight/ocrs-models), trained on the HierText dataset by Google Research. Licensed under CC BY-SA 4.0."
+# min_ram_mib: not measured yet. Measure in a release build and fill in.
