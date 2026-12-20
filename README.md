@@ -5,7 +5,8 @@ document conversion with resource-aware scheduling, dependable recovery, accurac
 and privacy. A long-term open alternative to ABBYY FineReader.
 
 > **Status:** planning / learning phase. `inspect` and a first `ocr` command
-> exist; no conversion features yet, and OCR accuracy has not been measured.
+> (images only, not PDFs) exist; no conversion features yet, and OCR accuracy
+> has not been measured.
 > DocuForge is a provisional name.
 
 ## First public milestone (v0.1)
@@ -30,11 +31,34 @@ No Docker, cloud account, model service or GPU SDK is needed.
 
 ```sh
 cargo run --release -- inspect ./documents
+cargo run --release -- inspect ./documents --workers 4   # 1 to 64 worker threads
 ```
 
 Reports counts and sizes per format (PDF, PNG, JPEG, TIFF), unrecognized files,
 duplicate groups (BLAKE3) and unreadable files. It only reads; inputs are never
 modified. Details: [docs/decisions/0003-inspector-behavior.md](docs/decisions/0003-inspector-behavior.md).
+
+Example output (abridged, paths shortened) for a folder holding two identical
+PDFs, two more PDFs, a PDF without an extension, a text file named `fake.pdf`
+and an empty file:
+
+```text
+Formats:
+  PDF   5 file(s), 2.35 KiB
+  unrecognized: 2 file(s)
+
+Duplicate groups: 1
+  hash 1492292c7337
+    docs/invoice-copy.pdf
+    docs/invoice.pdf
+
+Unreadable: 0
+```
+
+Format is decided from the first bytes of each file, not the extension, so the
+extensionless PDF is counted and `fake.pdf` is not. The check does not validate
+the whole file: a PDF cut off after its header still counts as a PDF. Exit
+codes: 0 success, 1 the folder cannot be read, 2 bad command-line arguments.
 
 ### Read the text in an image (OCR)
 
@@ -50,6 +74,11 @@ The input is only read, and `--output` must be a new file: an existing file is
 never overwritten. Models default to `models/files/`; override with
 `--detection-model` and `--recognition-model`. Printed text only, and accuracy
 is not measured yet (see [docs/decisions/0004-ocr-engine-ocrs.md](docs/decisions/0004-ocr-engine-ocrs.md)).
+
+**PDF input is not supported yet** (planned for M3): `ocr` on a PDF stops with
+"PDF input is not supported yet" and creates no output. Run `inspect` to see
+which files in a folder are images. Exit codes: 0 success, 1 the image, models
+or output path could not be used, 2 bad command-line arguments.
 
 ## Working on the project
 

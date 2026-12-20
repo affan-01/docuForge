@@ -185,6 +185,30 @@ fn ocr_rejects_a_text_file_named_png() {
 }
 
 #[test]
+fn ocr_explains_that_pdf_input_is_not_supported_yet() {
+    let dir = temp_dir("ocr-pdf");
+    let input = dir.join("doc.pdf");
+    fs::write(&input, b"%PDF-1.7\nexample content").unwrap();
+    let output = dir.join("out.json");
+
+    let out = docuforge(&[
+        "ocr",
+        input.to_str().unwrap(),
+        "--output",
+        output.to_str().unwrap(),
+    ]);
+
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("PDF input is not supported yet"),
+        "{stderr}"
+    );
+    assert!(!output.exists());
+    assert_eq!(fs::read(&input).unwrap(), b"%PDF-1.7\nexample content");
+}
+
+#[test]
 fn ocr_missing_models_fails_with_hint_and_creates_no_output() {
     let dir = temp_dir("ocr-missing-models");
     let input = dir.join("page.png");
