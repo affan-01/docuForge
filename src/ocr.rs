@@ -6,7 +6,7 @@
 //! or the output format.
 //!
 //! Models are never bundled: the caller passes the paths of the detection and
-//! recognition `.rten` files (see ADR 0004 for where they come from and why
+//! recognition model files (ONNX) (see ADR 0004 for where they come from and why
 //! they are not committed to git).
 
 use std::error::Error;
@@ -20,7 +20,7 @@ use rten::Model;
 /// Why loading a model or recognizing an image failed.
 #[derive(Debug)]
 pub enum OcrError {
-    /// A model file could not be read or is not a valid `.rten` model.
+    /// A model file could not be read or is not a valid ONNX model.
     ModelLoad {
         path: PathBuf,
         source: Box<dyn Error + Send + Sync>,
@@ -190,17 +190,17 @@ mod tests {
     #[test]
     fn missing_model_file_is_model_load_error() {
         let dir = temp_dir("missing");
-        let err = load_error(&dir.join("det.rten"), &dir.join("rec.rten"));
+        let err = load_error(&dir.join("det.onnx"), &dir.join("rec.onnx"));
         assert!(matches!(err, OcrError::ModelLoad { .. }), "{err:?}");
         // The message names the file, so the user knows which path is wrong.
-        assert!(err.to_string().contains("det.rten"), "{err}");
+        assert!(err.to_string().contains("det.onnx"), "{err}");
     }
 
     #[test]
     fn garbage_model_file_is_model_load_error() {
         let dir = temp_dir("garbage");
-        let det = dir.join("det.rten");
-        let rec = dir.join("rec.rten");
+        let det = dir.join("det.onnx");
+        let rec = dir.join("rec.onnx");
         fs::write(&det, b"this is not a model").unwrap();
         fs::write(&rec, b"neither is this").unwrap();
 
@@ -217,7 +217,7 @@ mod tests {
     }
 
     /// Needs the real models, which are never committed (ADR 0004). Run with:
-    /// `DOCUFORGE_DET_MODEL=<det.rten> DOCUFORGE_REC_MODEL=<rec.rten>
+    /// `DOCUFORGE_DET_MODEL=<det.onnx> DOCUFORGE_REC_MODEL=<rec.onnx>
     ///  cargo test --release -- --ignored`
     #[test]
     #[ignore = "needs OCR model files; see the doc comment"]

@@ -39,11 +39,11 @@ are left alone. `models/files/` is git-ignored.
 The hash in the manifest must match the file before it is used.
 
 ```sh
-sha256sum text-detection-ssfbcj81.rten      # Linux / Git Bash
+sha256sum text-detection.onnx      # Linux / Git Bash
 ```
 
 ```powershell
-Get-FileHash text-detection-ssfbcj81.rten -Algorithm SHA256   # Windows
+Get-FileHash text-detection.onnx -Algorithm SHA256   # Windows
 ```
 
 Compare the result with `sha256` in the manifest. If it differs, do not use the
