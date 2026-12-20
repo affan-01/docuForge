@@ -62,10 +62,16 @@ document, decides whether `ocrs` is good enough.
   license review blocks redistribution.
 
 ## Open questions
-- Exact model file names and versions to pin (the search found
-  `text-detection-ssfbcj81.rten` and `text-rec-checkpoint-s52qdbqt.rten`; confirm
-  on the Hugging Face page before writing the manifests).
-- Which language(s) the official models cover, for the manifest.
-- Whether the `ocrs-models` repository license affects our use of the weights.
+- ~~Exact model file names and versions to pin.~~ Resolved 2026-12-20:
+  `text-detection-ssfbcj81.rten` and `text-rec-checkpoint-s52qdbqt.rten`, pinned
+  to Hugging Face commit `df0edd17...` in `models/manifests/`. Both files were
+  downloaded and their SHA-256 and sizes match the values Hugging Face publishes.
+- Which language(s) the official models cover. **Still open:** the model card
+  does not say. The manifest records `en` as inferred from the ocrs default
+  alphabet; the M2 baseline run should confirm it.
+- ~~Whether the `ocrs-models` repository license affects our use of the weights.~~
+  Answered: its `LICENSE.md` licenses the code MIT OR Apache-2.0 and says the
+  weights are trained on HierText (CC BY-SA 4.0) and inherit that license. So
+  CC BY-SA 4.0 applies to the weights; the legal read before M8 still stands.
 - How Tesseract compares on build effort and accuracy, if we want a real
   comparison rather than a deferral.
