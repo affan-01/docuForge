@@ -7,6 +7,7 @@
 pub mod format;
 pub mod inspect;
 pub mod ocr;
+pub mod ocr_document;
 pub mod preprocess;
 
 /// Crate version, exposed so the CLI and tests share one source of truth.
