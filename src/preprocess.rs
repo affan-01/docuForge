@@ -21,6 +21,9 @@ pub enum PreprocessError {
     /// The file content is not PNG, JPEG or TIFF (checked by content, not by
     /// extension; see `crate::format::detect`).
     UnsupportedFormat,
+    /// The file is a PDF. PDFs are a known format but not an image; reading
+    /// them is planned for a later milestone (M3).
+    Pdf,
     /// The format was recognized but the data is corrupt or truncated.
     Decode(image::ImageError),
     /// `max_side` was 0, which can never be satisfied.
@@ -32,6 +35,10 @@ impl fmt::Display for PreprocessError {
         match self {
             Self::Io(e) => write!(f, "could not read image file: {e}"),
             Self::UnsupportedFormat => write!(f, "not a PNG, JPEG or TIFF image"),
+            Self::Pdf => write!(
+                f,
+                "PDF input is not supported yet; give a PNG, JPEG or TIFF image"
+            ),
             Self::Decode(e) => write!(f, "could not decode image: {e}"),
             Self::InvalidMaxSide => write!(f, "max_side must be greater than 0"),
         }
@@ -44,7 +51,7 @@ impl Error for PreprocessError {
         match self {
             Self::Io(e) => Some(e),
             Self::Decode(e) => Some(e),
-            Self::UnsupportedFormat | Self::InvalidMaxSide => None,
+            Self::UnsupportedFormat | Self::Pdf | Self::InvalidMaxSide => None,
         }
     }
 }
@@ -53,22 +60,32 @@ impl Error for PreprocessError {
 ///
 /// The format is decided by content with [`detect`], never by extension, so a
 /// text file named `.png` is `UnsupportedFormat`. PDF is a known format but not
-/// an image, so it is rejected too. The whole file is read into memory because
+/// an image, so it is rejected too, with its own `Pdf` error. The whole file is read into memory because
 /// the decoder needs all of it anyway.
 ///
 /// Errors: `Io` if the file cannot be read (missing, a directory, permission
-/// denied), `UnsupportedFormat` for other content, `Decode` if the data is
-/// corrupt or truncated.
+/// denied), `Pdf` for PDF content, `UnsupportedFormat` for other content,
+/// `Decode` if the data is corrupt or truncated.
 pub fn load_image(path: &Path) -> Result<DynamicImage, PreprocessError> {
     // `fs::read` fails up front for directories on every OS, unlike `File::open`.
     let bytes = fs::read(path).map_err(PreprocessError::Io)?;
+    decode_image(&bytes)
+}
+
+/// Decode PNG, JPEG or TIFF bytes that are already in memory.
+///
+/// Same rules as [`load_image`] (format decided by content, PDF rejected), for
+/// callers that also need the raw bytes, for example to hash them, so the file
+/// is read once and the hash always matches what was decoded.
+pub fn decode_image(bytes: &[u8]) -> Result<DynamicImage, PreprocessError> {
     // `min` avoids a panic on files shorter than HEADER_LEN.
     let header = &bytes[..bytes.len().min(HEADER_LEN)];
     match detect(header) {
         Some(Format::Png | Format::Jpeg | Format::Tiff) => {}
-        Some(Format::Pdf) | None => return Err(PreprocessError::UnsupportedFormat),
+        Some(Format::Pdf) => return Err(PreprocessError::Pdf),
+        None => return Err(PreprocessError::UnsupportedFormat),
     }
-    image::load_from_memory(&bytes).map_err(PreprocessError::Decode)
+    image::load_from_memory(bytes).map_err(PreprocessError::Decode)
 }
 
 /// Convert to 8-bit grayscale. Dimensions are unchanged.
@@ -174,6 +191,18 @@ mod tests {
         let err = load_image(&path).unwrap_err();
 
         assert!(matches!(err, PreprocessError::UnsupportedFormat), "{err:?}");
+    }
+
+    #[test]
+    fn pdf_file_is_rejected_with_its_own_error() {
+        let dir = temp_dir("pdf");
+        let path = dir.join("doc.pdf");
+        fs::write(&path, b"%PDF-1.4\n%%EOF\n").unwrap();
+
+        let err = load_image(&path).unwrap_err();
+
+        assert!(matches!(err, PreprocessError::Pdf), "{err:?}");
+        assert!(err.to_string().contains("PDF input is not supported yet"));
     }
 
     #[test]
