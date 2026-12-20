@@ -62,13 +62,22 @@ impl Error for PreprocessError {
 pub fn load_image(path: &Path) -> Result<DynamicImage, PreprocessError> {
     // `fs::read` fails up front for directories on every OS, unlike `File::open`.
     let bytes = fs::read(path).map_err(PreprocessError::Io)?;
+    decode_image(&bytes)
+}
+
+/// Decode PNG, JPEG or TIFF bytes that are already in memory.
+///
+/// Same rules as [`load_image`] (format decided by content, PDF rejected), for
+/// callers that also need the raw bytes, for example to hash them, so the file
+/// is read once and the hash always matches what was decoded.
+pub fn decode_image(bytes: &[u8]) -> Result<DynamicImage, PreprocessError> {
     // `min` avoids a panic on files shorter than HEADER_LEN.
     let header = &bytes[..bytes.len().min(HEADER_LEN)];
     match detect(header) {
         Some(Format::Png | Format::Jpeg | Format::Tiff) => {}
         Some(Format::Pdf) | None => return Err(PreprocessError::UnsupportedFormat),
     }
-    image::load_from_memory(&bytes).map_err(PreprocessError::Decode)
+    image::load_from_memory(bytes).map_err(PreprocessError::Decode)
 }
 
 /// Convert to 8-bit grayscale. Dimensions are unchanged.
