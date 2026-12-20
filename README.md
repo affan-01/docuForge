@@ -75,6 +75,27 @@ never overwritten. Models default to `models/files/`; override with
 `--detection-model` and `--recognition-model`. Printed text only, and accuracy
 is not measured yet (see [docs/decisions/0004-ocr-engine-ocrs.md](docs/decisions/0004-ocr-engine-ocrs.md)).
 
+#### What it looks like
+
+A clean image (Arial 28 pt, a computer-rendered test image). On the left is the
+input with the boxes from the JSON drawn on it; on the right is the extracted
+data, one block per line:
+
+![A clean test image next to the JSON that ocr extracted from it](docs/images/ocr-example-clean.png)
+
+The same text at a small size (Arial 12 pt). The words and digits are right,
+but two punctuation marks are wrong (`:` read as `?`, and `,` read as `.`).
+Because a wrong comma can change an amount, check extracted numbers; nothing
+corrects them automatically:
+
+![A small-text test image with the two wrongly read characters highlighted](docs/images/ocr-example-errors.png)
+
+These are two synthetic images rendered on a computer, chosen to show the
+output format and one kind of mistake. They say nothing about accuracy on real
+scans or photos, which has not been measured. Of 7 such test images (PNG, JPEG
+and TIFF; Arial, Times New Roman and Courier New; one small and one
+low-contrast), 4 were read perfectly and 3 had one or two punctuation errors.
+
 **PDF input is not supported yet** (planned for M3): `ocr` on a PDF stops with
 "PDF input is not supported yet" and creates no output. Run `inspect` to see
 which files in a folder are images. Exit codes: 0 success, 1 the image, models
