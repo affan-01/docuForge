@@ -48,6 +48,40 @@ document, decides whether `ocrs` is good enough.
 - Use only the official repository. Third-party mirrors with the same file
   names exist and have no stated provenance; do not use them.
 
+#### Update 2026-12-20: the Hugging Face models are not usable
+The Hugging Face files named above (`text-detection-ssfbcj81` and
+`text-rec-checkpoint-s52qdbqt`, last modified 2024-01-30) were downloaded,
+hash-checked and then **tested, and they do not work**. On the sample image
+shipped with ocrs (a photographed book cover) they return garbage such as
+`ANGHACE`, with every ocrs version tried (0.4.0, 0.5.0, 0.6.0 and 0.14.0), in
+both `.rten` and `.onnx` format, and with ocrs called directly without our
+adapter. Versions 0.7 to 0.13 were not tried. The recognition file is named a
+"checkpoint", so it may be a training checkpoint and not a release model; that
+is a guess.
+
+The models the ocrs crate itself points to work: the download script in the
+ocrs 0.14.0 source (`examples/download-models.sh`) fetches
+`https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx` and
+`text-recognition.onnx`. On the same image they read "THE RUST PROGRAMMING
+LANGUAGE", "STEVE KLABNIK and CAROL NICHOLS" and so on, with sensible boxes.
+This was one image checked by eye, not an accuracy measurement. These are the
+models used from now on, in ONNX format (ocrs CHANGELOG 0.13.1 moved its CLI
+and docs to ONNX and says `.rten` support will be removed in a future release).
+
+Caveats, stated plainly:
+- **The license of these files is not stated anywhere we found.** No page names
+  the S3 URL. `ocrs-models/LICENSE.md` says its pre-trained models are trained
+  on HierText (CC BY-SA 4.0) and inherit that license, so the manifests record
+  `CC-BY-SA-4.0 (inferred)`. The Hugging Face card also mentions "synthetic
+  data", whose license is not stated. Treat the license as unconfirmed until the
+  legal read before M8 (or a reply from the maintainer).
+- **The S3 files have no version or commit.** The SHA-256 in the manifest is the
+  pin; if upstream replaces a file, the download is rejected. ocrs 0.14.0's
+  changelog tells downstream projects to host their own copy of the models, so a
+  copy we control is needed before any release.
+- The two Hugging Face files differ in size from the S3 ones, so these are
+  different weights, not just a different format.
+
 ## Consequences
 - Pure Rust means a simple build, but `ocrs` is described by its authors as an
   early-stage project, so expect API changes between versions; pin the version.
@@ -62,10 +96,10 @@ document, decides whether `ocrs` is good enough.
   license review blocks redistribution.
 
 ## Open questions
-- ~~Exact model file names and versions to pin.~~ Resolved 2026-12-20:
-  `text-detection-ssfbcj81.rten` and `text-rec-checkpoint-s52qdbqt.rten`, pinned
-  to Hugging Face commit `df0edd17...` in `models/manifests/`. Both files were
-  downloaded and their SHA-256 and sizes match the values Hugging Face publishes.
+- ~~Exact model file names and versions to pin.~~ Resolved 2026-12-20, after a
+  first choice failed testing: use the ONNX files from the ocrs-models S3 bucket
+  (see the update above). They are pinned by SHA-256 and size in
+  `models/manifests/`; upstream gives no version.
 - Which language(s) the official models cover. **Still open:** the model card
   does not say. The manifest records `en` as inferred from the ocrs default
   alphabet; the M2 baseline run should confirm it.

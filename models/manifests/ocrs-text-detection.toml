@@ -2,17 +2,25 @@
 # Finds where words are in an image; it does not read them.
 name = "ocrs-text-detection"
 role = "detection"
-version = "ssfbcj81"   # training run id from the file name; upstream has no semver
-revision = "df0edd170279ab971b53e094c627255a87e1a503"   # Hugging Face commit, so the URL cannot drift
-source_url = "https://huggingface.co/robertknight/ocrs/resolve/df0edd170279ab971b53e094c627255a87e1a503/text-detection-ssfbcj81.rten"
-file_name = "text-detection-ssfbcj81.rten"
-size_bytes = 2523564
-sha256 = "614aafabf27c94d386f7aa036c967c2e47e4b9938fa11531ca8f5698c1ca4c36"
-format = "rten"
+# Upstream publishes no version number or commit for this file. The sha256 below
+# is the real pin: if the file at source_url changes, the download is rejected.
+version = "unversioned (file last modified 2026-09-13)"
+source_url = "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx"
+file_name = "text-detection.onnx"
+size_bytes = 2499479
+sha256 = "a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe"
+format = "onnx"
 # Detection is script-agnostic (it finds text-like regions); the language only
 # matters for the recognition model.
 languages = []
-license = "CC-BY-SA-4.0"
+# The license is INFERRED, not stated for this file. See ADR 0004. The
+# ocrs-models LICENSE.md says its pre-trained models are trained on HierText
+# (CC BY-SA 4.0) and inherit that license; nothing upstream says anything
+# specific about these S3 files.
+license = "CC-BY-SA-4.0 (inferred)"
 license_url = "https://github.com/robertknight/ocrs-models/blob/main/LICENSE.md"
 attribution = "Ocrs models (https://github.com/robertknight/ocrs-models), trained on the HierText dataset by Google Research. Licensed under CC BY-SA 4.0."
 # min_ram_mib: not measured yet. Measure in a release build and fill in.
+#
+# Why not the Hugging Face .rten model (ssfbcj81)? It was tested and reads real
+# images as garbage with every ocrs version tried. See ADR 0004.

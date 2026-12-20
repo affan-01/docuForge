@@ -11,6 +11,6 @@ blake3 = "1.8.9"
 # Only the codecs M1 detects (PNG, JPEG, TIFF); skipping the defaults keeps the
 # amount of third-party decoding code small.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff"] }
-ocrs = { version = "0.14.0", default-features = false, features = ["rten"] }
-rten = { version = "0.28.0", default-features = false, features = ["rten_format"] }
+ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
+rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
 # Add crates one at a time, as each milestone needs them (see SPEC.md).
