@@ -6,6 +6,7 @@
 
 pub mod format;
 pub mod inspect;
+pub mod job;
 pub mod ocr;
 pub mod ocr_document;
 pub mod preprocess;
