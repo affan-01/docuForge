@@ -10,6 +10,7 @@ pub mod job;
 pub mod ocr;
 pub mod ocr_document;
 pub mod preprocess;
+pub mod scheduler;
 
 /// Crate version, exposed so the CLI and tests share one source of truth.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
