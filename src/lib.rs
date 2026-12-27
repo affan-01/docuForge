@@ -4,6 +4,7 @@
 //! only call into this library. Modules are added milestone by milestone;
 //! see SPEC.md for the planned layout.
 
+pub mod batch_plan;
 pub mod format;
 pub mod inspect;
 pub mod job;
